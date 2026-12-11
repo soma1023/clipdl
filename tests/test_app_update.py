@@ -123,13 +123,15 @@ def test_fetch_latest_parses_api(monkeypatch):
     body = json.dumps([_rel("v0.1.0b1"), _rel("v0.1.0b3")]).encode()
     seen = {}
 
-    def fake_urlopen(req, timeout):
-        seen["url"], seen["timeout"] = req.full_url, timeout
+    def fake_urlopen(req, timeout, context=None):
+        seen["url"], seen["timeout"], seen["context"] = req.full_url, timeout, context
         return Resp(body)
 
     monkeypatch.setattr(app_update.urllib.request, "urlopen", fake_urlopen)
     assert app_update.fetch_latest().tag == "v0.1.0b3"
     assert seen["url"].startswith("https://api.github.com/repos/soma1023/clipdl/releases") and seen["timeout"] == 5.0
+    # 更新の確認も、certifi を足した共通の証明書設定で接続する
+    assert seen["context"] is app_update.net.ssl_context()
 
 
 def test_settings_roundtrip_keeps_update_fields(settings):

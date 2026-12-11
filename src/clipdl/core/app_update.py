@@ -14,6 +14,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Callable
 
+from . import net
 from .. import __version__
 from .paths import env
 
@@ -78,7 +79,7 @@ def pick_latest(releases: list[dict]) -> Release | None:
 def fetch_latest(timeout: float = TIMEOUT) -> Release | None:
     req = urllib.request.Request(API_URL, headers={"User-Agent": "clipdl-update-check",
                                                    "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with net.urlopen(req, timeout=timeout) as r:
         data = json.load(r)
     if not isinstance(data, list):
         raise ValueError("リリース一覧の形式が想定と違います")

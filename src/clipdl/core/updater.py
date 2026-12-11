@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 
+from . import net
 from .bootstrap import ACTIVE, MANIFEST, read_manifest, sha256_file, updates_dir
 from .errors import UserError
 from .paths import env_flag, find_binary
@@ -82,12 +83,12 @@ def _norm(v: str) -> str:
 
 def _get_json(url: str, timeout: float = 15.0) -> dict:
     req = urllib.request.Request(url, headers={**_UA, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with net.urlopen(req, timeout=timeout) as r:
         return json.load(r)
 
 
 def _get_bytes(url: str, timeout: float = 60.0) -> bytes:
-    with urllib.request.urlopen(urllib.request.Request(url, headers=_UA), timeout=timeout) as r:
+    with net.urlopen(urllib.request.Request(url, headers=_UA), timeout=timeout) as r:
         return r.read()
 
 

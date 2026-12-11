@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
+from .. import net
 from ..cfr import parse_rate
 from ..errors import Cancelled
 from ..ffmpeg import ffmpeg_path
@@ -183,7 +184,7 @@ class ImageStore:
     @staticmethod
     def _download(url: str) -> bytes:
         req = urllib.request.Request(url, headers={"User-Agent": "clipdl"})
-        with urllib.request.urlopen(req, timeout=15) as r:
+        with net.urlopen(req, timeout=15) as r:
             data = r.read(5 * 1024 * 1024 + 1)
         if len(data) > 5 * 1024 * 1024:
             raise ValueError("画像が大きすぎます")

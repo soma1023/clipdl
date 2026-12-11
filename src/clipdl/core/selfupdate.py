@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
+from . import net
 from .. import __version__
 from .app_update import REPO, current_version, is_newer
 from .paths import data_dir, env, log_dir
@@ -192,7 +193,7 @@ def _base_url(tag: str) -> str:
 
 def _get(url: str, limit: int, timeout: float = 15.0) -> bytes:
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=_UA), timeout=timeout) as r:
+        with net.urlopen(urllib.request.Request(url, headers=_UA), timeout=timeout) as r:
             data = r.read(limit + 1)
     except urllib.error.HTTPError as e:
         if e.code == 404:
@@ -206,7 +207,7 @@ def _get(url: str, limit: int, timeout: float = 15.0) -> bytes:
 def _download(url: str, dest: Path, size: int, sha256: str, progress, cancelled) -> None:
     h = hashlib.sha256()
     done = 0
-    with urllib.request.urlopen(urllib.request.Request(url, headers=_UA), timeout=30) as r, open(dest, "wb") as f:
+    with net.urlopen(urllib.request.Request(url, headers=_UA), timeout=30) as r, open(dest, "wb") as f:
         while True:
             if cancelled():
                 raise SelfUpdateError("中止しました")

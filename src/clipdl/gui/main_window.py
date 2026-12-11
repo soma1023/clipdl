@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, 
                                QLineEdit, QMainWindow, QPushButton, QScrollArea, QToolButton, QVBoxLayout,
                                QWidget)
 
+from ..core import net
 from .. import __version__
 from ..core.chat.overlay import estimate_size_mb, format_size
 from ..core.cookies import SUPPORTED_BROWSERS, CookieOptionError, cookie_params
@@ -889,5 +890,5 @@ def _thumbnail_url(info: VideoInfo) -> str | None:
 
 def _download(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=15) as r:
+    with net.urlopen(req, timeout=15) as r:
         return r.read()
