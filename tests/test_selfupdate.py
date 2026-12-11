@@ -278,14 +278,51 @@ def _result(plan):
     return json.loads(plan.result.read_text("utf-8"))
 
 
-def test_swap_success_keeps_previous_version(tmp_path):
+def test_swap_success_removes_previous_version(tmp_path):
     inst = _install(tmp_path)
     plan = _plan(tmp_path, inst)
     ops = FakeOps(plan)
     assert swap.run(plan, ops) == "ok"
     assert (inst / "clipdl.exe").read_bytes() == b"new-exe"
-    assert (plan.backup_dir / "clipdl.exe").read_bytes() == b"old-exe"   # 1 つ前の版は残す
+    assert not plan.backup_dir.exists()                                  # 起動できたら 1 つ前の版は消す
     assert not plan.staging_dir.exists() and _result(plan)["status"] == "ok"
+    assert _clipdl_dirs(inst.parent) == ["clipdl"]
+
+
+def test_backup_is_kept_until_new_version_reports_ok(tmp_path):
+    # 「起動できた」印を待っている間は控えが残っている（起動しなければ戻せるように）
+    inst = _install(tmp_path)
+    plan = _plan(tmp_path, inst)
+    seen = []
+
+    class Ops2(FakeOps):
+        def launch(self, exe):
+            seen.append((plan.backup_dir / "clipdl.exe").read_bytes())
+            return super().launch(exe)
+
+    assert swap.run(plan, Ops2(plan)) == "ok"
+    assert seen == [b"old-exe"] and not plan.backup_dir.exists()
+
+
+def test_swap_is_still_ok_when_backup_cannot_be_removed(tmp_path, monkeypatch):
+    inst = _install(tmp_path)
+    plan = _plan(tmp_path, inst)
+    real = swap._remove_dir
+    calls = []
+
+    def remove(d):
+        calls.append(d)
+        if len(calls) == 2:          # 1 回目は更新前の片付け、2 回目が更新後の控えの削除
+            raise OSError("in use")
+        return real(d)
+
+    monkeypatch.setattr(swap, "_remove_dir", remove)
+    assert swap.run(plan, FakeOps(plan)) == "ok"
+    assert _result(plan)["status"] == "ok" and (plan.backup_dir / "clipdl.exe").read_bytes() == b"old-exe"
+    monkeypatch.undo()
+    plan2 = _plan(tmp_path, inst)
+    assert swap.run(plan2, FakeOps(plan2)) == "ok"                     # 次の更新で片付く
+    assert _clipdl_dirs(inst.parent) == ["clipdl"]
 
 
 def test_swap_rolls_back_when_new_version_does_not_start(tmp_path):
@@ -362,7 +399,7 @@ def test_swap_replaces_older_backup_but_never_deletes_foreign_folder(tmp_path):
     (old / "_internal").mkdir(parents=True)
     (old / "clipdl.exe").write_bytes(b"older")
     assert swap.run(plan, FakeOps(plan)) == "ok"
-    assert (plan.backup_dir / "clipdl.exe").read_bytes() == b"old-exe"
+    assert not plan.backup_dir.exists() and _clipdl_dirs(inst.parent) == ["clipdl"]
 
     inst2 = _install(tmp_path / "b")
     plan2 = _plan(tmp_path / "b", inst2)
@@ -376,14 +413,13 @@ def _clipdl_dirs(parent: Path) -> list[str]:
     return sorted(d.name for d in parent.iterdir() if d.is_dir() and d.name.startswith("clipdl"))
 
 
-def test_repeated_updates_keep_only_one_backup(tmp_path):
+def test_repeated_updates_leave_no_backup(tmp_path):
     inst = _install(tmp_path)
     for i in range(3):
         plan = _plan(tmp_path, inst)
         (plan.staging_dir / "VERSION").write_text(f"v{i}")
         assert swap.run(plan, FakeOps(plan)) == "ok"
-    assert _clipdl_dirs(inst.parent) == ["clipdl", "clipdl.old"]
-    assert (plan.backup_dir / "VERSION").read_text() == "v1"         # 直前の版だけ
+    assert _clipdl_dirs(inst.parent) == ["clipdl"]
     assert (inst / "VERSION").read_text() == "v2"
 
 
@@ -396,7 +432,7 @@ def test_backups_set_aside_earlier_are_swept_on_next_update(tmp_path):
     for name in keep:
         (inst.parent / name).mkdir()
     assert swap.run(plan, FakeOps(plan)) == "ok"
-    assert _clipdl_dirs(inst.parent) == sorted(["clipdl", "clipdl.old", *keep])
+    assert _clipdl_dirs(inst.parent) == sorted(["clipdl", *keep])
 
 
 def test_backup_that_cannot_be_fully_removed_is_set_aside(tmp_path, monkeypatch):
@@ -406,12 +442,13 @@ def test_backup_that_cannot_be_fully_removed_is_set_aside(tmp_path, monkeypatch)
     (plan.backup_dir / "clipdl.exe").write_bytes(b"older")
     monkeypatch.setattr(swap.shutil, "rmtree", lambda *a, **k: None)   # 使用中で消せない状態
     assert swap.run(plan, FakeOps(plan)) == "ok"
+    # 更新前の古い控えと、更新後の控え（old-exe）の 2 つが、名前をぶつけずに脇へ退く
     aside = [n for n in _clipdl_dirs(inst.parent) if n.startswith("clipdl.old-")]
-    assert len(aside) == 1 and (plan.backup_dir / "clipdl.exe").read_bytes() == b"old-exe"
+    assert len(aside) == 2 and not plan.backup_dir.exists()
     monkeypatch.undo()
     plan2 = _plan(tmp_path, inst)
     assert swap.run(plan2, FakeOps(plan2)) == "ok"                     # 次の更新で消える
-    assert _clipdl_dirs(inst.parent) == ["clipdl", "clipdl.old"]
+    assert _clipdl_dirs(inst.parent) == ["clipdl"]
 
 
 def test_plan_roundtrip(tmp_path):

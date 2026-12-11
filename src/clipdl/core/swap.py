@@ -8,8 +8,8 @@
   4. 印が来なければ新しい版を clipdl.failed に退け、clipdl.old を clipdl に戻して古い版を起動する
 結果は update-result.json に書く（古い版が起動したときに画面下部へ表示する）。
 
-1 つ前の版（clipdl.old）は残す。次の更新のときに、clipdl のフォルダであることを確かめてから消す。
-（使用中で消しきれなかった控えは clipdl.old-<数字> に退け、その次の更新で消す。控えは増えていかない）
+新しい版が起動できたら、1 つ前の版（clipdl.old）は clipdl のフォルダであることを確かめてから消す。
+（使用中で消しきれなかった控えは clipdl.old-<数字> に退け、次の更新で消す。控えは増えていかない）
 """
 from __future__ import annotations
 
@@ -133,8 +133,8 @@ def _remove_dir(d: Path) -> None:
     if not looks_like_clipdl(d):
         raise RuntimeError(f"{d} は clipdl のフォルダではないため消しません")
     shutil.rmtree(d, ignore_errors=True)
-    if d.exists():   # 一部のファイルが使用中で消せなかった
-        d.rename(d.with_name(f"{d.name}-{int(time.time())}"))
+    if d.exists():   # 一部のファイルが使用中で消せなかった（同じ秒に 2 回退けても名前がぶつからないよう ns 単位）
+        d.rename(d.with_name(f"{d.name}-{time.time_ns()}"))
 
 
 def _sweep_set_aside(d: Path) -> None:
@@ -225,11 +225,22 @@ def run(plan: Plan, ops: Ops | None = None) -> str:
         return _restore(plan, ops, f"新しい版を起動できませんでした: {e}")
     if _wait_ok(plan, proc, ops):
         _write_result(plan, "ok", f"clipdl {plan.new_version} に更新しました。")
+        _drop_backup(plan)
         return "ok"
     if proc is not None and proc.poll() is None:
         proc.kill()
         ops.wait_pid_exit(proc.pid, 15)
     return _restore(plan, ops, "新しい版が正しく起動しませんでした。")
+
+
+def _drop_backup(plan: Plan) -> None:
+    """新しい版が起動できたので、1 つ前の版の控えを消す。消せなくても更新は成功のまま（次の更新で片付ける）。"""
+    try:
+        _sweep_set_aside(plan.backup_dir)
+        _remove_dir(plan.backup_dir)
+        log.info("前の版の控えを消しました: %s", plan.backup_dir)
+    except (OSError, RuntimeError) as e:
+        log.info("前の版の控えを消せませんでした（次の更新で片付けます）: %s", e)
 
 
 def _restore(plan: Plan, ops: Ops, reason: str) -> str:
