@@ -21,6 +21,8 @@ from clipdl.core.pipeline import JobSpec
     ("ERROR: [youtube] abc: This video is DRM protected", "drm"),
     ("ERROR: [youtube] abc: Sign in to confirm you’re not a bot", "bot_check"),
     ("ERROR: [youtube] abc: Sign in to confirm your age", "age"),
+    ("ERROR: [youtube] abc: This live stream recording is not available.", "processing"),
+    ("ERROR: [youtube] abc: This live event is currently live", "live"),
     ("ERROR: Unsupported URL: https://example.com", "unsupported"),
     ("ERROR: unable to download: HTTP Error 403: Forbidden", "forbidden"),
     ("ERROR: <urlopen error [Errno 11001] getaddrinfo failed>", "network"),
@@ -31,6 +33,11 @@ def test_classify(raw, code):
     assert e.code == code
     assert e.raw == raw
     assert e.message_ja and e.message_en
+
+
+def test_post_live_says_archive_is_still_processing():
+    e = classify("This live stream recording is not available")
+    assert e.message_ja == "YouTube がこの配信のアーカイブをまだ処理しています。時間をおいてお試しください。"
 
 
 def test_classify_strips_ansi():

@@ -30,7 +30,11 @@ _RULES: list[tuple[str, str, str, str]] = [
     ("upcoming", r"Premieres in|This live event will begin|is_upcoming|will begin in",
      "まだ配信・公開が始まっていません。",
      "This stream or premiere has not started yet."),
-    ("live", r"is currently live|live stream is still in progress|This live stream recording is not available",
+    # 配信は終わったが、YouTube がアーカイブを処理中（live_status = post_live）。画面では配信済みに見えることがある
+    ("processing", r"This live stream recording is not available",
+     "YouTube がこの配信のアーカイブをまだ処理しています。時間をおいてお試しください。",
+     "YouTube is still processing this stream's archive. Please try again later."),
+    ("live", r"is currently live|live stream is still in progress",
      "配信中、またはアーカイブの処理中です。配信終了後にもう一度お試しください。",
      "The stream is live or still processing. Try again after it ends."),
     ("removed", r"Video unavailable|has been removed|account .*terminated|does not exist|HTTP Error 404",

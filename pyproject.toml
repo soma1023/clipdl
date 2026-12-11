@@ -1,10 +1,10 @@
 [project]
 name = "clipdl"
-version = "0.1.0b6"
+version = "0.1.0b7"
 description = "YouTube / Twitch 切り抜き用ダウンローダー"
 requires-python = ">=3.12"
 dependencies = [
-    "yt-dlp[default]>=2026.10.26",
+    "yt-dlp[default]>=2026.12.6",
     "platformdirs>=4.0",
 ]
 
