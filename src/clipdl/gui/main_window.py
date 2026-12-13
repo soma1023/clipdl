@@ -43,9 +43,6 @@ URL_RE = re.compile(r"https?://\S+?(?=https?://|\s|$)")
 NEW_RANGE_LEN = 60.0
 
 
-SIMPLE_SPEEDS = ("fast", "small")   # ダウンロード画面の 2 択（詳細設定では ENCODE_SPEEDS の 5 段階）
-
-
 def split_urls(text: str) -> list[str]:
     """貼り付けた文字列から URL を取り出す（改行・空白で区切られていても、つながっていても分ける）。"""
     return [u.rstrip(",;") for u in URL_RE.findall(text or "")]
@@ -400,12 +397,13 @@ class MainWindow(QMainWindow):
         row.addStretch(1)
         grid.addWidget(sub_label(tr("quality")), 0, 0)
         grid.addLayout(row, 0, 1)
-        # 書き出しの速さ（簡単: 速い / 小さい の 2 択。詳細設定では 5 段階）
+        # 書き出しの速さ（速い / 高画質）。詳細設定にも同じ欄があり、どちらを変えても連動する
         row = QHBoxLayout()
         self.speed_simple = QComboBox()
-        for key in SIMPLE_SPEEDS:
+        for key in ENCODE_SPEEDS:
             self.speed_simple.addItem(tr(f"speed.{key}"), key)
-        self.speed_simple.currentIndexChanged.connect(self._on_simple_speed)
+        self.speed_simple.setCurrentIndex(max(0, self.speed_simple.findData(s.encode_speed)))
+        self.speed_simple.currentIndexChanged.connect(lambda _: self._on_speed(self.speed_simple))
         row.addWidget(self.speed_simple)
         row.addStretch(1)
         grid.addWidget(sub_label(tr("speed")), 1, 0)
@@ -471,10 +469,9 @@ class MainWindow(QMainWindow):
         g.addWidget(self.cfr, 1, 1)
         self.speed_adv = combo([(tr(f"speed.{k}"), k) for k in ENCODE_SPEEDS], s.encode_speed)
         self.speed_adv.currentIndexChanged.disconnect(self._settings_changed)
-        self.speed_adv.currentIndexChanged.connect(self._on_adv_speed)
+        self.speed_adv.currentIndexChanged.connect(lambda _: self._on_speed(self.speed_adv))
         g.addWidget(sub_label(tr("adv.speed")), 2, 0)
         g.addWidget(self.speed_adv, 3, 0)
-        self._sync_simple_speed()
         g.addWidget(sub_label(tr("adv.chat_formats")), 4, 0, 1, 2)
         fr = QHBoxLayout()
         fr.setSpacing(18)
@@ -539,36 +536,14 @@ class MainWindow(QMainWindow):
         g.addWidget(self.mode, 12, 1)
         return w
 
-    def _on_simple_speed(self, _=None):
-        key = self.speed_simple.currentData()
-        if key not in SIMPLE_SPEEDS:      # 「詳細設定で指定」は表示用。選んでも何も変えない
-            return
-        self.speed_adv.blockSignals(True)
-        self.speed_adv.setCurrentIndex(max(0, self.speed_adv.findData(key)))
-        self.speed_adv.blockSignals(False)
+    def _on_speed(self, src: QComboBox):
+        """書き出しの欄（ダウンロード画面・詳細設定）の片方を変えたら、もう片方を合わせて保存する。"""
+        key = src.currentData()
+        other = self.speed_adv if src is self.speed_simple else self.speed_simple
+        other.blockSignals(True)
+        other.setCurrentIndex(max(0, other.findData(key)))
+        other.blockSignals(False)
         self._settings_changed()
-        self._sync_simple_speed()
-
-    def _on_adv_speed(self, _=None):
-        self._settings_changed()
-        self._sync_simple_speed()
-
-    def _sync_simple_speed(self):
-        """簡単な 2 択を詳細設定の 5 段階に合わせる（2 択に無い段階なら「詳細設定で指定」を出す）。"""
-        key = self.speed_adv.currentData()
-        c = self.speed_simple
-        c.blockSignals(True)
-        custom = c.findData("custom")
-        if key in SIMPLE_SPEEDS:
-            if custom >= 0:
-                c.removeItem(custom)
-            c.setCurrentIndex(c.findData(key))
-        else:
-            if custom < 0:
-                c.addItem(tr("speed.custom"), "custom")
-                custom = c.count() - 1
-            c.setCurrentIndex(custom)
-        c.blockSignals(False)
 
     def _place_download_button(self, full: bool):
         self._dl_row.removeWidget(self.dl_btn)

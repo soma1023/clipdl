@@ -56,20 +56,19 @@ ENCODER_CANDIDATES: tuple[Encoder, ...] = (
     Encoder("libx264", ("-preset", "medium", "-crf", "18"), "x264"),
 )
 
-# 書き出しの速さ（速いほどファイルは大きめ。画質の目標値 cq / crf などはどの段階でも同じ）
-ENCODE_SPEEDS = ("fastest", "fast", "normal", "small", "smallest")
+# 書き出しの速さ: "fast"（速い・初期値）/ "quality"（高画質・遅め）。画質の目標値 cq / crf などはどちらも同じ。
+# 配信素材 3 分（人が多い場面・車の運転、1080p60、RTX 4060 Ti）の実測で、NVENC p4 は p5 より 1.6〜1.8 倍速く、
+# サイズは +0.5〜0.9%、PSNR は -0.18 dB。p1・p3 は p4 より遅くて大きく、p7 は p5 より遅くて画質も下だったので使わない。
+# 「高画質」はこの機能を入れる前の設定と同じ。
+ENCODE_SPEEDS = ("fast", "quality")
 DEFAULT_ENCODE_SPEED = "fast"
-SPEED_LABELS_JA = {"fastest": "もっと速い", "fast": "速い", "normal": "ふつう", "small": "小さい",
-                   "smallest": "もっと小さい"}
-# エンコーダごとに、段階に応じて値を差し替える引数（例 NVENC の -preset）。無いエンコーダは段階によらず同じ
+SPEED_LABELS_JA = {"fast": "速い", "quality": "高画質"}
+# エンコーダごとに、段階に応じて値を差し替える引数。無いエンコーダ（MF・OpenH264）は段階によらず同じ
 _SPEED_ARGS: dict[str, tuple[str, dict[str, str]]] = {
-    "h264_nvenc": ("-preset", {"fastest": "p1", "fast": "p3", "normal": "p4", "small": "p5", "smallest": "p7"}),
-    "h264_qsv": ("-preset", {"fastest": "veryfast", "fast": "faster", "normal": "fast", "small": "medium",
-                             "smallest": "slower"}),
-    "h264_amf": ("-quality", {"fastest": "speed", "fast": "balanced", "normal": "balanced", "small": "quality",
-                              "smallest": "quality"}),
-    "libx264": ("-preset", {"fastest": "veryfast", "fast": "faster", "normal": "fast", "small": "medium",
-                            "smallest": "slow"}),
+    "h264_nvenc": ("-preset", {"fast": "p4", "quality": "p5"}),
+    "h264_qsv": ("-preset", {"fast": "fast", "quality": "medium"}),
+    "h264_amf": ("-quality", {"fast": "balanced", "quality": "quality"}),
+    "libx264": ("-preset", {"fast": "fast", "quality": "medium"}),
 }
 
 

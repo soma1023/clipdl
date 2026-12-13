@@ -47,7 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--cfr", choices=[m.value for m in CfrMode], default=s.cfr_mode, help="CFR 変換")
     p.add_argument("--encode-speed", choices=list(ENCODE_SPEEDS),
                    default=s.encode_speed if s.encode_speed in ENCODE_SPEEDS else DEFAULT_ENCODE_SPEED,
-                   help="書き出しの速さ（正確モード・CFR 化のとき）。速いほどファイルは大きめ、画質はほぼ同じ")
+                   help="書き出し（正確モード・CFR 化のとき）: fast=速い / quality=高画質（遅め）")
     p.add_argument("--encoder", default="auto", metavar="NAME",
                    help="再エンコードに使うエンコーダ（auto / " + " / ".join(ENCODER_NAMES) + "）")
     p.add_argument("--disable-encoder", action="append", default=[], metavar="NAME",
