@@ -66,6 +66,7 @@ class VideoInfo:
     width: int | None
     height: int | None
     raw: dict[str, Any] = field(repr=False, default_factory=dict)
+    in_progress: bool = False  # 配信中の Twitch アーカイブ（長さは読み込んだ時点まで）
 
     @property
     def site(self) -> str:

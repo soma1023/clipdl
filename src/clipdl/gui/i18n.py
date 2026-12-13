@@ -29,6 +29,13 @@ STRINGS: dict[str, tuple[str, str]] = {
     "info.fetching": ("動画情報を取得中…", "Fetching video info…"),
     "info.chat_yes": ("チャットあり", "chat available"),
     "info.chat_no": ("チャットなし", "no chat"),
+    "info.live": ("配信中", "live now"),
+    "info.live_until": ("配信中・{t}の時点まで", "live now, up to {t}"),
+    "info.live_warn": (
+        "配信中のアーカイブです。読み込んだ時点までを切り出せます（続きは URL を読み込み直すと取れます）。"
+        "高速モードだと範囲から大きくはみ出すので、カットは「正確」にしてあります。",
+        "This VOD is still live. You can clip up to the point it was loaded (reload the URL for more). "
+        "Fast cut can overshoot the range a lot, so Cut is set to Precise."),
     "range.add": ("＋ 範囲を追加", "+ Add range"),
     "range.remove": ("範囲を削除", "Remove range"),
     "range.single_only": ("範囲指定は URL が 1 本のときだけ使えます", "Ranges are available for a single URL only"),

@@ -117,4 +117,5 @@ def extract_info(url: str, cookie_opts: dict | None = None) -> VideoInfo:
         width=bv.get("width") or info.get("width"),
         height=bv.get("height") or info.get("height"),
         raw=info,
+        in_progress=is_inprogress_vod(info),
     )

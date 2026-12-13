@@ -55,6 +55,7 @@ class MainWindow(QMainWindow):
         self._info_url = ""
         self._fetch_seq = 0
         self._multi_urls: list[str] = []
+        self._cut_auto = False  # 配信中のアーカイブのため一時的に「正確」にしている（設定には保存しない）
         self.rows: list[RangeRow] = []
         self.queue_rows: dict[str, QueueRow] = {}
         self.bridge = QueueBridge(self)
@@ -248,6 +249,7 @@ class MainWindow(QMainWindow):
 
     def _set_info(self, info: VideoInfo | None):
         self.info = info
+        self._apply_live_cut(bool(info and info.in_progress))
         if info is None:
             self.info_row.hide()
             self._info_url = ""
@@ -258,6 +260,8 @@ class MainWindow(QMainWindow):
         self.info_row.show()
         self.title_label.setText(info.title)
         dur = format_time(info.duration) if info.duration else "?"
+        if info.in_progress:
+            dur = tr("info.live_until", t=_hours_minutes(info.duration)) if info.duration else tr("info.live")
         chat = tr("info.chat_yes") if (info.has_live_chat or info.site == "twitch") else tr("info.chat_no")
         date = f"{info.upload_date[:4]}/{info.upload_date[4:6]}/{info.upload_date[6:]}" if info.upload_date else ""
         site = {"youtube": "YouTube", "twitch": "Twitch"}.get(info.site, info.site.capitalize())
@@ -274,6 +278,8 @@ class MainWindow(QMainWindow):
                 r.set_values(min(s, max(0, info.duration - MIN_DURATION)), info.duration)
         self._refresh_ranges()
         self._update_estimate()
+        if info.in_progress:
+            self.msg.show_info(tr("info.live_warn"))
         url = _thumbnail_url(info)
         if url:
             run_in_thread(lambda: _download(url), self._set_thumb)
@@ -547,6 +553,17 @@ class MainWindow(QMainWindow):
         self.adv.setVisible(on)
         self.adv_toggle.setArrowType(Qt.ArrowType.DownArrow if on else Qt.ArrowType.RightArrow)
 
+    def _apply_live_cut(self, live: bool):
+        """配信中のアーカイブは高速モードだと範囲から大きくはみ出すので、そのあいだだけ「正確」を選んでおく。
+        保存している設定は変えず、ふつうの動画を読み込んだら設定どおりに戻す。"""
+        if not hasattr(self, "cut"):
+            return
+        want = "precise" if live else self.settings.cut_mode
+        self._cut_auto = live and self.settings.cut_mode != "precise"
+        self.cut.blockSignals(True)
+        self.cut.setCurrentIndex(max(0, self.cut.findData(want)))
+        self.cut.blockSignals(False)
+
     def _browse_dir(self):
         d = QFileDialog.getExistingDirectory(self, tr("output_dir"), self.out_edit.text())
         if d:
@@ -568,7 +585,9 @@ class MainWindow(QMainWindow):
         s.preset = self.preset.currentData()
         s.save_chat = self.save_chat.isChecked()
         s.output_dir = self.out_edit.text().strip() or s.output_dir
-        s.cut_mode = self.cut.currentData()
+        if not (self._cut_auto and self.cut.currentData() == "precise"):
+            s.cut_mode = self.cut.currentData()  # 自分で選び直したら、それを設定として保存する
+            self._cut_auto = False
         s.cfr_mode = self.cfr.currentData()
         s.chat_formats = [k for k, cb in self.fmt.items() if cb.isChecked()]
         s.chat_style = self.chat_style.currentData()
@@ -622,7 +641,7 @@ class MainWindow(QMainWindow):
         s = self.settings
         validate_template(s.filename_template)
         opts = DownloadOptions(output_dir=Path(s.output_dir).expanduser(), preset=s.preset,
-                               cut_mode=CutMode(s.cut_mode), cfr_mode=CfrMode(s.cfr_mode),
+                               cut_mode=CutMode(self.cut.currentData() or s.cut_mode), cfr_mode=CfrMode(s.cfr_mode),
                                template=s.filename_template, cookie_opts=self._cookie_opts())
         return JobSpec(url=url, ranges=ranges, download=opts, save_chat=s.save_chat,
                        chat_formats=tuple(ChatFormat(f) for f in s.chat_formats), info=info,
@@ -874,6 +893,15 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(QByteArray.fromBase64(self.settings.window_geometry.encode()))
         else:
             self.resize(880, 940)
+
+
+def _hours_minutes(seconds: float) -> str:
+    """「3時間12分」/「3h 12m」（1 時間未満は分だけ）。"""
+    m = int(seconds // 60)
+    h, m = divmod(m, 60)
+    if language() == "ja":
+        return f"{h}時間{m}分" if h else f"{m}分"
+    return f"{h}h {m}m" if h else f"{m}m"
 
 
 def _thumbnail_url(info: VideoInfo) -> str | None:

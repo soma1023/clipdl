@@ -20,7 +20,7 @@ from .chat.youtube_comments import fetch_comments
 from .chat.youtube_live import YouTubeLiveChatProvider
 from .downloader import CancelToken, ClipOutput, DownloadOptions, ProgressCallback, download_clip
 from .errors import Cancelled, UserError, classify
-from .models import ChatFormat, ClipRange, Progress, VideoInfo
+from .models import ChatFormat, ClipRange, CutMode, Progress, VideoInfo
 from .naming import render
 from .timeutil import validate_ranges
 from .ytdl import extract_info
@@ -104,6 +104,8 @@ def run_job(spec: JobSpec, on_progress: ProgressCallback | None = None, cancel: 
             out = download_clip(info, opts, clip, on_progress, cancel)
             result.files.append(out.path)
             result.clips.append(out)
+        if info.in_progress and ranges and opts.cut_mode == CutMode.FAST:
+            result.warnings.append(LIVE_FAST_WARNING)
 
     # 2) チャット（取得は 1 回、範囲ごとに切り出し）
     if spec.save_chat:
@@ -142,12 +144,20 @@ def run_job(spec: JobSpec, on_progress: ProgressCallback | None = None, cancel: 
     return result
 
 
+LIVE_FAST_WARNING = ("配信中のアーカイブを高速モードで切ったため、範囲から大きくはみ出していることがあります。"
+                     "正確モードでの取り直しをおすすめします")
+
+
 def _save_chat(info: VideoInfo, spec: JobSpec, ranges: list[ClipRange], opts: DownloadOptions, emit,
                cancel: CancelToken, notes: list[str], clip_videos: dict) -> list[Path]:
     provider = chat_provider_for(info, opts.cookie_opts)
     if provider is None:
         raise ChatUnavailable("このサイトのチャット取得には対応していません")
     span = union_span([(r.start, r.end) for r in ranges]) if ranges else None
+    if span is None and info.in_progress and info.duration:
+        # 配信中のアーカイブは続きが増えるので「全体」とせず、読み込んだ時点までの区間として取る
+        # （「全体」でキャッシュすると、配信が進んだあとも古い途中までのチャットが使い回される）
+        span = (0.0, float(info.duration))
     use_twitch_style = ChatFormat.MOV in spec.chat_formats and spec.chat_style == twitch_style.STYLE
     if span is not None and use_twitch_style and info.site == "twitch":
         # 最初のフレームからチャット欄が埋まって見えるよう、開始前のコメントも取得する
