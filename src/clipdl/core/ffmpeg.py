@@ -56,6 +56,34 @@ ENCODER_CANDIDATES: tuple[Encoder, ...] = (
     Encoder("libx264", ("-preset", "medium", "-crf", "18"), "x264"),
 )
 
+# 書き出しの速さ（速いほどファイルは大きめ。画質の目標値 cq / crf などはどの段階でも同じ）
+ENCODE_SPEEDS = ("fastest", "fast", "normal", "small", "smallest")
+DEFAULT_ENCODE_SPEED = "fast"
+SPEED_LABELS_JA = {"fastest": "もっと速い", "fast": "速い", "normal": "ふつう", "small": "小さい",
+                   "smallest": "もっと小さい"}
+# エンコーダごとに、段階に応じて値を差し替える引数（例 NVENC の -preset）。無いエンコーダは段階によらず同じ
+_SPEED_ARGS: dict[str, tuple[str, dict[str, str]]] = {
+    "h264_nvenc": ("-preset", {"fastest": "p1", "fast": "p3", "normal": "p4", "small": "p5", "smallest": "p7"}),
+    "h264_qsv": ("-preset", {"fastest": "veryfast", "fast": "faster", "normal": "fast", "small": "medium",
+                             "smallest": "slower"}),
+    "h264_amf": ("-quality", {"fastest": "speed", "fast": "balanced", "normal": "balanced", "small": "quality",
+                              "smallest": "quality"}),
+    "libx264": ("-preset", {"fastest": "veryfast", "fast": "faster", "normal": "fast", "small": "medium",
+                            "smallest": "slow"}),
+}
+
+
+def encoder_args(enc: Encoder, speed: str | None = None) -> tuple[str, ...]:
+    """書き出しの速さ speed に合わせたエンコーダの引数。"""
+    speed = speed if speed in ENCODE_SPEEDS else DEFAULT_ENCODE_SPEED
+    flag, values = _SPEED_ARGS.get(enc.name, ("", {}))
+    if not flag:
+        return enc.args
+    args = list(enc.args)
+    i = args.index(flag)
+    args[i + 1] = values[speed]
+    return tuple(args)
+
 
 def _run(args: list[str], timeout: float | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -194,8 +222,8 @@ except ValueError as _e:
 
 
 def video_encode_args(fps: str | None, *, container: str = "mp4", keyint_seconds: float = 2.0,
-                      encoder: Encoder | None = None) -> list[str]:
-    """再エンコード時の出力引数。fps を渡すと CFR 化も同時に行う。"""
+                      encoder: Encoder | None = None, speed: str | None = None) -> list[str]:
+    """再エンコード時の出力引数。fps を渡すと CFR 化も同時に行う。speed は書き出しの速さ（ENCODE_SPEEDS）。"""
     enc = encoder or select_encoder()
     args = []
     if fps:
@@ -206,7 +234,7 @@ def video_encode_args(fps: str | None, *, container: str = "mp4", keyint_seconds
             args += ["-g", str(g)]
         except ValueError:
             pass
-    args += ["-c:v", enc.name, *enc.args, "-pix_fmt", "yuv420p",
+    args += ["-c:v", enc.name, *encoder_args(enc, speed), "-pix_fmt", "yuv420p",
              "-c:a", "aac", "-b:a", "192k"]
     if enc.name in _test_fail:
         # テスト用: どのエンコーダも初期化に失敗する画面サイズを指定する

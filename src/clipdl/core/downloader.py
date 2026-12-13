@@ -26,7 +26,7 @@ from yt_dlp.utils import download_range_func
 
 from . import cfr
 from .errors import Cancelled, UserError, classify
-from .ffmpeg import (ProgressFileWatcher, failure_reason, is_encoder_failure, mark_broken, select_encoder,
+from .ffmpeg import (DEFAULT_ENCODE_SPEED, SPEED_LABELS_JA, ProgressFileWatcher, failure_reason, is_encoder_failure, mark_broken, select_encoder,
                      video_encode_args, wait_file_released)
 from .models import CfrMode, ClipRange, CutMode, Progress, VideoInfo
 from .naming import render
@@ -135,6 +135,7 @@ class DownloadOptions:
     cfr_mode: CfrMode = CfrMode.AUTO
     template: str = "{date}_{channel}_{title}"
     cookie_opts: dict = field(default_factory=dict)
+    encode_speed: str = DEFAULT_ENCODE_SPEED   # 書き出しの速さ（再エンコードするとき。ffmpeg.ENCODE_SPEEDS）
 
     @property
     def preset_obj(self) -> Preset:
@@ -235,7 +236,8 @@ def download_clip(info: VideoInfo, opts: DownloadOptions, clip: ClipRange | None
                     ffmpeg_out += ["-c:a", "aac", "-b:a", "192k"]
                 else:
                     ffmpeg_out += video_encode_args(target_fps if want_cfr_inline else None,
-                                                    container=container, encoder=enc)
+                                                    container=container, encoder=enc,
+                                                    speed=opts.encode_speed)
                     emit("encode", 0.0, f"エンコーダ: {enc.name}")
             params["external_downloader_args"] = {"ffmpeg_o": ffmpeg_out}
         try:
@@ -276,7 +278,8 @@ def download_clip(info: VideoInfo, opts: DownloadOptions, clip: ClipRange | None
     res = ClipOutput(out, clip, notes=list(retry_notes))
     if enc is not None:
         res.encoder = enc.name
-        res.notes.append(f"正確モードで再エンコード（エンコーダ: {enc.name} / {enc.label}）")
+        res.notes.append(f"正確モードで再エンコード（エンコーダ: {enc.name} / {enc.label}・"
+                         f"書き出し: {SPEED_LABELS_JA.get(opts.encode_speed, opts.encode_speed)}）")
         log.info("正確モードで再エンコード: %s", enc.name)
         if want_cfr_inline:
             res.cfr = target_fps
@@ -284,7 +287,7 @@ def download_clip(info: VideoInfo, opts: DownloadOptions, clip: ClipRange | None
             log.info("正確モードのエンコード時に CFR 化済み（%s fps）", target_fps)
     # 高速モード・範囲なしのときは、必要に応じて別途 CFR 化する（再エンコードはこの 1 回だけ）
     elif not preset.audio_only and opts.cfr_mode != CfrMode.OFF:
-        _maybe_cfr(res, opts.cfr_mode, duration, emit, cancel)
+        _maybe_cfr(res, opts.cfr_mode, duration, emit, cancel, opts.encode_speed)
     emit("done", 1.0, out.name)
     return res
 
@@ -311,7 +314,8 @@ def _result_path(result: dict, opts: DownloadOptions, stem: str) -> Path:
     raise classify("download finished but output file was not found")
 
 
-def _maybe_cfr(res: "ClipOutput", mode: CfrMode, duration, emit, cancel: CancelToken) -> None:
+def _maybe_cfr(res: "ClipOutput", mode: CfrMode, duration, emit, cancel: CancelToken,
+               speed: str | None = None) -> None:
     path = res.path
     emit("encode", None, "フレームレートを確認中")
     report = cfr.analyze(path)
@@ -326,7 +330,7 @@ def _maybe_cfr(res: "ClipOutput", mode: CfrMode, duration, emit, cancel: CancelT
             enc = select_encoder()
             emit("encode", 0.0, f"CFR に変換中（{report.target} fps / {enc.name}）")
             try:
-                cfr.convert_to_cfr(src, path, report.target, duration, encoder=enc,
+                cfr.convert_to_cfr(src, path, report.target, duration, encoder=enc, speed=speed,
                                    on_progress=lambda r: emit("encode", r, "CFR に変換中"), cancel=cancel.event)
                 break
             except UserError as e:
@@ -346,5 +350,6 @@ def _maybe_cfr(res: "ClipOutput", mode: CfrMode, duration, emit, cancel: CancelT
         raise
     src.unlink(missing_ok=True)  # アプリが作った中間ファイルのみ削除
     res.encoder, res.cfr = enc.name, report.target
-    res.notes.append(f"CFR に変換（{report.target} fps、エンコーダ: {enc.name} / {enc.label}）")
+    res.notes.append(f"CFR に変換（{report.target} fps、エンコーダ: {enc.name} / {enc.label}・"
+                     f"書き出し: {SPEED_LABELS_JA.get(speed or DEFAULT_ENCODE_SPEED, speed)}）")
     log.info("CFR 変換: %s → %s fps（%s）", path.name, report.target, enc.name)

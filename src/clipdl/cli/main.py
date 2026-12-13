@@ -17,7 +17,8 @@ from .. import __version__
 from ..core.cookies import CookieOptionError, cookie_params
 from ..core.downloader import DownloadOptions
 from ..core.errors import UserError, classify
-from ..core.ffmpeg import ENCODER_CANDIDATES, ENCODER_NAMES, configure_encoders
+from ..core.ffmpeg import (DEFAULT_ENCODE_SPEED, ENCODE_SPEEDS, ENCODER_CANDIDATES, ENCODER_NAMES,
+                           configure_encoders)
 from ..core.logging_setup import export_logs, setup_logging
 from ..core.models import CfrMode, ChatFormat, CutMode, Progress
 from ..core.naming import TemplateError, validate_template
@@ -44,6 +45,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-m", "--mode", choices=[m.value for m in CutMode], default=s.cut_mode,
                    help="fast=キーフレーム単位（速い） / precise=正確（再エンコード）")
     p.add_argument("--cfr", choices=[m.value for m in CfrMode], default=s.cfr_mode, help="CFR 変換")
+    p.add_argument("--encode-speed", choices=list(ENCODE_SPEEDS),
+                   default=s.encode_speed if s.encode_speed in ENCODE_SPEEDS else DEFAULT_ENCODE_SPEED,
+                   help="書き出しの速さ（正確モード・CFR 化のとき）。速いほどファイルは大きめ、画質はほぼ同じ")
     p.add_argument("--encoder", default="auto", metavar="NAME",
                    help="再エンコードに使うエンコーダ（auto / " + " / ".join(ENCODER_NAMES) + "）")
     p.add_argument("--disable-encoder", action="append", default=[], metavar="NAME",
@@ -173,7 +177,8 @@ def main(argv: list[str] | None = None) -> int:
 
     from ..core.pipeline import JobSpec
     opts = DownloadOptions(output_dir=Path(args.out).expanduser(), preset=args.preset, cut_mode=CutMode(args.mode),
-                           cfr_mode=CfrMode(args.cfr), template=args.template, cookie_opts=cookie_opts)
+                           cfr_mode=CfrMode(args.cfr), template=args.template, cookie_opts=cookie_opts,
+                           encode_speed=args.encode_speed)
     printer = _Printer()
     numbers: dict[str, int] = {}
 

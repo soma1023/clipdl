@@ -19,6 +19,7 @@ from ..core.cookies import SUPPORTED_BROWSERS, CookieOptionError, cookie_params
 from ..core.downloader import DownloadOptions
 from ..core.errors import UserError
 from ..core.logging_setup import export_logs
+from ..core.ffmpeg import ENCODE_SPEEDS
 from ..core.models import CfrMode, ChatFormat, ClipRange, CutMode, VideoInfo
 from ..core.naming import TemplateError, validate_template
 from ..core.chat.twitch_style import estimate_size_mb as twitch_estimate_mb
@@ -40,6 +41,9 @@ log = logging.getLogger(__name__)
 
 URL_RE = re.compile(r"https?://\S+?(?=https?://|\s|$)")
 NEW_RANGE_LEN = 60.0
+
+
+SIMPLE_SPEEDS = ("fast", "small")   # ダウンロード画面の 2 択（詳細設定では ENCODE_SPEEDS の 5 段階）
 
 
 def split_urls(text: str) -> list[str]:
@@ -396,6 +400,16 @@ class MainWindow(QMainWindow):
         row.addStretch(1)
         grid.addWidget(sub_label(tr("quality")), 0, 0)
         grid.addLayout(row, 0, 1)
+        # 書き出しの速さ（簡単: 速い / 小さい の 2 択。詳細設定では 5 段階）
+        row = QHBoxLayout()
+        self.speed_simple = QComboBox()
+        for key in SIMPLE_SPEEDS:
+            self.speed_simple.addItem(tr(f"speed.{key}"), key)
+        self.speed_simple.currentIndexChanged.connect(self._on_simple_speed)
+        row.addWidget(self.speed_simple)
+        row.addStretch(1)
+        grid.addWidget(sub_label(tr("speed")), 1, 0)
+        grid.addLayout(row, 1, 1)
         row = QHBoxLayout()
         self.out_edit = QLineEdit(s.output_dir)
         self.out_edit.editingFinished.connect(self._settings_changed)
@@ -403,8 +417,8 @@ class MainWindow(QMainWindow):
         browse.clicked.connect(self._browse_dir)
         row.addWidget(self.out_edit, 1)
         row.addWidget(browse)
-        grid.addWidget(sub_label(tr("output_dir")), 1, 0)
-        grid.addLayout(row, 1, 1)
+        grid.addWidget(sub_label(tr("output_dir")), 2, 0)
+        grid.addLayout(row, 2, 1)
         grid.setColumnStretch(1, 1)
         lay.addLayout(grid)
         row = QHBoxLayout()
@@ -455,7 +469,13 @@ class MainWindow(QMainWindow):
         g.addWidget(sub_label(tr("adv.cfr")), 0, 1)
         g.addWidget(self.cut, 1, 0)
         g.addWidget(self.cfr, 1, 1)
-        g.addWidget(sub_label(tr("adv.chat_formats")), 2, 0, 1, 2)
+        self.speed_adv = combo([(tr(f"speed.{k}"), k) for k in ENCODE_SPEEDS], s.encode_speed)
+        self.speed_adv.currentIndexChanged.disconnect(self._settings_changed)
+        self.speed_adv.currentIndexChanged.connect(self._on_adv_speed)
+        g.addWidget(sub_label(tr("adv.speed")), 2, 0)
+        g.addWidget(self.speed_adv, 3, 0)
+        self._sync_simple_speed()
+        g.addWidget(sub_label(tr("adv.chat_formats")), 4, 0, 1, 2)
         fr = QHBoxLayout()
         fr.setSpacing(18)
         self.fmt = {}
@@ -468,15 +488,15 @@ class MainWindow(QMainWindow):
         self.estimate = sub_label("")
         fr.addWidget(self.estimate)
         fr.addStretch(1)
-        g.addLayout(fr, 3, 0, 1, 2)
+        g.addLayout(fr, 5, 0, 1, 2)
         self.chat_style = combo([(tr("style.twitch"), "twitch"), (tr("style.vertical"), "vertical"),
                                  (tr("style.scroll"), "scroll")], s.chat_style)
         self.template = QLineEdit(s.filename_template)
         self.template.editingFinished.connect(self._settings_changed)
-        g.addWidget(sub_label(tr("adv.chat_style")), 4, 0)
-        g.addWidget(sub_label(tr("adv.template")), 4, 1)
-        g.addWidget(self.chat_style, 5, 0)
-        g.addWidget(self.template, 5, 1)
+        g.addWidget(sub_label(tr("adv.chat_style")), 6, 0)
+        g.addWidget(sub_label(tr("adv.template")), 6, 1)
+        g.addWidget(self.chat_style, 7, 0)
+        g.addWidget(self.template, 7, 1)
         items = [(tr("adv.cookies.none"), "")] + [(b.capitalize(), b) for b in SUPPORTED_BROWSERS
                                                    if b != "safari"]
         items.append((tr("adv.cookies.file"), "__file__"))
@@ -484,9 +504,9 @@ class MainWindow(QMainWindow):
         if s.cookies_file:
             self.cookies.setItemText(self.cookies.count() - 1, f"cookies.txt: {Path(s.cookies_file).name}")
         self.cookies.activated.connect(self._cookie_activated)
-        g.addWidget(sub_label(tr("adv.cookies")), 6, 0)
-        g.addWidget(sub_label(tr("adv.language")), 6, 1)
-        g.addWidget(self.cookies, 7, 0)
+        g.addWidget(sub_label(tr("adv.cookies")), 8, 0)
+        g.addWidget(sub_label(tr("adv.language")), 8, 1)
+        g.addWidget(self.cookies, 9, 0)
         lr = QHBoxLayout()
         self.lang = combo([("日本語", "ja"), ("English", "en")], s.language)
         self.lang.currentIndexChanged.connect(lambda _: self.msg.show_info(tr("adv.language.restart")))
@@ -498,11 +518,11 @@ class MainWindow(QMainWindow):
         lr.addWidget(logs)
         lr.addWidget(upd)
         lr.addStretch(1)
-        g.addLayout(lr, 7, 1)
+        g.addLayout(lr, 9, 1)
         self.app_update_cb = QCheckBox(tr("adv.app_update"))
         self.app_update_cb.setChecked(s.check_app_update)
         self.app_update_cb.toggled.connect(self._settings_changed)
-        g.addWidget(self.app_update_cb, 8, 1)
+        g.addWidget(self.app_update_cb, 10, 1)
         self.design = QComboBox()
         for key in theme.DESIGNS:
             self.design.addItem(tr(f"design.{key}"), key)
@@ -513,11 +533,42 @@ class MainWindow(QMainWindow):
             self.mode.addItem(tr(f"mode.{key}"), key)
         self.mode.setCurrentIndex(max(0, self.mode.findData(s.ui_mode)))
         self.mode.currentIndexChanged.connect(self._apply_look)
-        g.addWidget(sub_label(tr("adv.design")), 9, 0)
-        g.addWidget(sub_label(tr("adv.mode")), 9, 1)
-        g.addWidget(self.design, 10, 0)
-        g.addWidget(self.mode, 10, 1)
+        g.addWidget(sub_label(tr("adv.design")), 11, 0)
+        g.addWidget(sub_label(tr("adv.mode")), 11, 1)
+        g.addWidget(self.design, 12, 0)
+        g.addWidget(self.mode, 12, 1)
         return w
+
+    def _on_simple_speed(self, _=None):
+        key = self.speed_simple.currentData()
+        if key not in SIMPLE_SPEEDS:      # 「詳細設定で指定」は表示用。選んでも何も変えない
+            return
+        self.speed_adv.blockSignals(True)
+        self.speed_adv.setCurrentIndex(max(0, self.speed_adv.findData(key)))
+        self.speed_adv.blockSignals(False)
+        self._settings_changed()
+        self._sync_simple_speed()
+
+    def _on_adv_speed(self, _=None):
+        self._settings_changed()
+        self._sync_simple_speed()
+
+    def _sync_simple_speed(self):
+        """簡単な 2 択を詳細設定の 5 段階に合わせる（2 択に無い段階なら「詳細設定で指定」を出す）。"""
+        key = self.speed_adv.currentData()
+        c = self.speed_simple
+        c.blockSignals(True)
+        custom = c.findData("custom")
+        if key in SIMPLE_SPEEDS:
+            if custom >= 0:
+                c.removeItem(custom)
+            c.setCurrentIndex(c.findData(key))
+        else:
+            if custom < 0:
+                c.addItem(tr("speed.custom"), "custom")
+                custom = c.count() - 1
+            c.setCurrentIndex(custom)
+        c.blockSignals(False)
 
     def _place_download_button(self, full: bool):
         self._dl_row.removeWidget(self.dl_btn)
@@ -589,6 +640,7 @@ class MainWindow(QMainWindow):
             s.cut_mode = self.cut.currentData()  # 自分で選び直したら、それを設定として保存する
             self._cut_auto = False
         s.cfr_mode = self.cfr.currentData()
+        s.encode_speed = self.speed_adv.currentData()
         s.chat_formats = [k for k, cb in self.fmt.items() if cb.isChecked()]
         s.chat_style = self.chat_style.currentData()
         s.ass_style = "scroll" if s.chat_style == "scroll" else "vertical"
@@ -642,7 +694,8 @@ class MainWindow(QMainWindow):
         validate_template(s.filename_template)
         opts = DownloadOptions(output_dir=Path(s.output_dir).expanduser(), preset=s.preset,
                                cut_mode=CutMode(self.cut.currentData() or s.cut_mode), cfr_mode=CfrMode(s.cfr_mode),
-                               template=s.filename_template, cookie_opts=self._cookie_opts())
+                               template=s.filename_template, cookie_opts=self._cookie_opts(),
+                               encode_speed=s.encode_speed)
         return JobSpec(url=url, ranges=ranges, download=opts, save_chat=s.save_chat,
                        chat_formats=tuple(ChatFormat(f) for f in s.chat_formats), info=info,
                        **style_options(s))

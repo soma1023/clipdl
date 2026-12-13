@@ -23,6 +23,8 @@ class Settings:
     preset: str = "edit1080"
     cut_mode: str = "fast"
     cfr_mode: str = "auto"
+    # 書き出しの速さ: fastest / fast / normal / small / smallest（速いほどファイルは大きめ。画質はほぼ同じ）
+    encode_speed: str = "fast"
     save_chat: bool = True
     chat_formats: list[str] = field(default_factory=lambda: ["json", "ass"])
     save_comments: bool = False

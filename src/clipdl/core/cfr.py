@@ -112,7 +112,8 @@ def analyze(path: str | Path, sample_seconds: float = 120.0) -> FrameRateReport:
 
 
 def convert_to_cfr(src: Path, dst: Path, fps: str, duration: float | None, on_progress=None,
-                   cancel: threading.Event | None = None, encoder=None) -> None:
+                   cancel: threading.Event | None = None, encoder=None, speed: str | None = None) -> None:
     args = [ffmpeg_path(), "-i", str(src), "-map", "0:v:0", "-map", "0:a?",
-            *video_encode_args(fps, container=dst.suffix.lstrip(".").lower(), encoder=encoder), str(dst)]
+            *video_encode_args(fps, container=dst.suffix.lstrip(".").lower(), encoder=encoder, speed=speed),
+            str(dst)]
     run_with_progress(args, duration, on_progress, cancel)
