@@ -6,9 +6,11 @@ yt-dlp は範囲 DL のとき内部で ffmpeg を起動する。正確モード�
 """
 from __future__ import annotations
 
+import atexit
 import copy
 import logging
 import os
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -29,6 +31,7 @@ from .ffmpeg import (ProgressFileWatcher, failure_reason, is_encoder_failure, ma
 from .models import CfrMode, ClipRange, CutMode, Progress, VideoInfo
 from .naming import render
 from .presets import Preset, get_preset
+from .twitch_live import is_inprogress_vod, snapshot
 from .ytdl import base_params
 
 log = logging.getLogger(__name__)
@@ -206,6 +209,14 @@ def download_clip(info: VideoInfo, opts: DownloadOptions, clip: ClipRange | None
 
     params["progress_hooks"] = [hook]
     emit("video", 0.0, "開始")
+    raw = info.raw
+    if is_inprogress_vod(raw):
+        # 配信中の Twitch アーカイブ: 今の時点の目次を「完結した動画」として固定した写しを渡す
+        with yt_dlp.YoutubeDL(base_params(opts.cookie_opts)) as ydl:
+            raw, live_tmp = snapshot(raw, lambda u: ydl.urlopen(u).read().decode("utf-8"))
+        atexit.register(shutil.rmtree, live_tmp, True)
+        params["enable_file_urls"] = True
+        emit("video", 0.0, "配信中のアーカイブ（今の時点まで）")
     duration = clip.duration if clip else info.duration
     needs_video_encode = precise and not preset.audio_only
     retry_notes: list[str] = []
@@ -231,7 +242,7 @@ def download_clip(info: VideoInfo, opts: DownloadOptions, clip: ClipRange | None
             with ProgressFileWatcher(progress_file, duration,
                                      (lambda r: emit("encode" if precise else "video", r)) if clip else None):
                 with yt_dlp.YoutubeDL(params) as ydl:
-                    result = ydl.process_ie_result(copy.deepcopy(info.raw), download=True)
+                    result = ydl.process_ie_result(copy.deepcopy(raw), download=True)
             break
         except Exception as e:  # noqa: BLE001
             if cancel.cancelled or isinstance(e, Cancelled):

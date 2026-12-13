@@ -9,6 +9,7 @@ import yt_dlp
 from .errors import UserError, classify, drm_error
 from .models import VideoInfo
 from .paths import env_flag, find_binary
+from .twitch_live import is_inprogress_vod
 
 log = logging.getLogger(__name__)
 
@@ -95,7 +96,8 @@ def extract_info(url: str, cookie_opts: dict | None = None) -> VideoInfo:
                         "Playlists are not supported. Enter a single video URL.", url)
     if _has_drm(info):
         raise drm_error()
-    if info.get("live_status") in ("is_live", "is_upcoming", "post_live"):
+    # 配信中の Twitch アーカイブは「今の時点まで」として取れる（ダウンロード時に目次を固定する。twitch_live.py）
+    if not is_inprogress_vod(info) and info.get("live_status") in ("is_live", "is_upcoming", "post_live"):
         raise classify({"is_live": "is currently live", "is_upcoming": "is_upcoming",
                         "post_live": "This live stream recording is not available"}[info["live_status"]])
     bv = _best_video_fmt(info)
